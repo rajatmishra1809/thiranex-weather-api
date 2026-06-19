@@ -1,140 +1,114 @@
-// --- STATE MANAGEMENT ---
-let todos = JSON.parse(localStorage.getItem('todos')) || [];
-let currentFilter = 'all';
+// --- CONFIGURATION (No Keys Needed Required!) ---
+const GEO_URL = 'https://nominatim.openstreetmap.org/search';
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast';
 
 // --- DOM ELEMENTS ---
-const todoForm = document.getElementById('todo-form');
-const todoInput = document.getElementById('todo-input');
-const todoList = document.getElementById('todo-list');
-const filterBtns = document.querySelectorAll('.filter-btn');
-const itemsLeft = document.getElementById('items-left');
+const searchForm = document.getElementById('search-form');
+const cityInput = document.getElementById('city-input');
+const errorContainer = document.getElementById('error-container');
+const weatherCard = document.getElementById('weather-card');
 
-// --- APP FUNCTIONS ---
+const locEl = document.getElementById('location');
+const descEl = document.getElementById('description');
+const tempEl = document.getElementById('temperature');
+const humidityEl = document.getElementById('humidity');
+const windEl = document.getElementById('wind');
+const pressureEl = document.getElementById('pressure');
 
-// Save to LocalStorage
-const saveToLocalStorage = () => {
-    localStorage.setItem('todos', JSON.stringify(todos));
-};
+// --- ASYNC API FETCH FLOW ---
+const getWeatherData = async (city) => {
+    try {
+        // Step 1: Geocoding - City name se Latitude/Longitude nikalna
+        const geoResponse = await fetch(`${GEO_URL}?q=${encodeURIComponent(city)}&format=json&limit=1`);
 
-// Render UI based on state and current filter
-const render = () => {
-    todoList.innerHTML = '';
+        if (!geoResponse.ok) throw new Error('Geocoding service failed.');
 
-    // Filter logic
-    const filteredTodos = todos.filter(todo => {
-        if (currentFilter === 'active') return !todo.completed;
-        if (currentFilter === 'completed') return todo.completed;
-        return true; // 'all'
-    });
+        const geoData = await geoResponse.json();
 
-    // Create and Append DOM elements dynamically
-    filteredTodos.forEach(todo => {
-        const li = document.createElement('li');
-        li.className = `todo-item ${todo.completed ? 'completed' : ''}`;
-        li.dataset.id = todo.id;
+        // Agar city nahi mili
+        if (geoData.length === 0) {
+            throw new Error('City not found. Please check the spelling.');
+        }
 
-        li.innerHTML = `
-            <input type="checkbox" class="toggle-checkbox" ${todo.completed ? 'checked' : ''}>
-            <span class="task-text">${todo.text}</span>
-            <div class="btn-group">
-                <button class="edit-btn">Edit</button>
-                <button class="delete-btn">Delete</button>
-            </div>
-        `;
+        const lat = geoData[0].lat;
+        const lon = geoData[0].lon;
+        const displayName = geoData[0].display_name.split(',')[0]; // Sirf main city ka naam nikalne ke liye
+        const country = geoData[0].display_name.split(',').pop().trim();
 
-        todoList.appendChild(li);
-    });
+        // Step 2: Open-Meteo API se Real-time Weather data fetch karna
+        const weatherResponse = await fetch(
+            `${WEATHER_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,surface_pressure,weather_code`
+        );
 
-    // Update active items count
-    const activeCount = todos.filter(t => !t.completed).length;
-    itemsLeft.textContent = `${activeCount} item${activeCount !== 1 ? 's' : ''} left`;
-};
+        if (!weatherResponse.ok) throw new Error('Weather data fetch failed.');
 
-// --- CRUD OPERATIONS ---
+        const weatherData = await weatherResponse.json();
 
-// CREATE
-todoForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = todoInput.value.trim();
-    if (!text) return;
-
-    const newTodo = {
-        id: Date.now().toString(), // unique ID
-        text: text,
-        completed: false
-    };
-
-    todos.push(newTodo);
-    saveToLocalStorage();
-    render();
-    todoInput.value = '';
-});
-
-// EVENT DELEGATION (Handles Read/Toggle, Update, and Delete inside <ul>)
-todoList.addEventListener('click', (e) => {
-    const target = e.target;
-    const todoItem = target.closest('.todo-item');
-    if (!todoItem) return;
-
-    const id = todoItem.dataset.id;
-    const todoIndex = todos.findIndex(t => t.id === id);
-
-    // TOGGLE (Update completed status)
-    if (target.classList.contains('toggle-checkbox')) {
-        todos[todoIndex].completed = target.checked;
-        saveToLocalStorage();
-        render();
-    }
-
-    // DELETE
-    if (target.classList.contains('delete-btn')) {
-        todos = todos.filter(t => t.id !== id);
-        saveToLocalStorage();
-        render();
-    }
-
-    // EDIT (Inline replacement)
-    if (target.classList.contains('edit-btn')) {
-        const textSpan = todoItem.querySelector('.task-text');
-        const currentText = textSpan.textContent;
-
-        // Replace span with an input field
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'edit-input';
-        input.value = currentText;
-        todoItem.replaceChild(input, textSpan);
-        input.focus();
-
-        // Save inline edit on Enter key or Blur
-        const saveEdit = () => {
-            const updatedText = input.value.trim();
-            if (updatedText) {
-                todos[todoIndex].text = updatedText;
-                saveToLocalStorage();
-            }
-            render();
+        // Dono data ko combine karke return karna
+        return {
+            name: displayName,
+            country: country,
+            current: weatherData.current
         };
 
-        input.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') saveEdit();
-        });
-        input.addEventListener('blur', saveEdit);
+    } catch (error) {
+        throw error;
+    }
+};
+
+// --- WEATHER CODE INTERPRETER ---
+// Open-Meteo numbers (WMO codes) deta hai, hum unhe text me convert karenge
+const interpretWeatherCode = (code) => {
+    if (code === 0) return 'Clear Sky';
+    if ([1, 2, 3].includes(code)) return 'Partly Cloudy';
+    if ([45, 48].includes(code)) return 'Foggy';
+    if ([51, 53, 55, 61, 63, 65].includes(code)) return 'Raining';
+    if ([71, 73, 75, 77, 85, 86].includes(code)) return 'Snowing';
+    if ([95, 96, 99].includes(code)) return 'Thunderstorm';
+    return 'Cloudy';
+};
+
+// --- DYNAMIC RENDERING FUNCTION ---
+const displayWeather = (data) => {
+    // Parsing response
+    const cityName = data.name;
+    const country = data.country;
+    const temp = Math.round(data.current.temperature_2m);
+    const description = interpretWeatherCode(data.current.weather_code);
+    const humidity = data.current.relative_humidity_2m;
+    const windSpeed = data.current.wind_speed_10m;
+    const pressure = Math.round(data.current.surface_pressure);
+
+    // DOM Injection
+    locEl.textContent = `${cityName}, ${country}`;
+    descEl.textContent = description;
+    tempEl.textContent = temp;
+    humidityEl.textContent = `${humidity}%`;
+    windEl.textContent = `${windSpeed} km/h`;
+    pressureEl.textContent = `${pressure} hPa`;
+
+    // View Toggle
+    errorContainer.classList.add('hidden');
+    weatherCard.classList.remove('hidden');
+};
+
+// --- ERROR DISPLAY HANDLING ---
+const showError = (message) => {
+    errorContainer.textContent = message;
+    errorContainer.classList.remove('hidden');
+    weatherCard.classList.add('hidden');
+};
+
+// --- EVENT HANDLERS ---
+searchForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const city = cityInput.value.trim();
+    if (!city) return;
+
+    try {
+        const weatherData = await getWeatherData(city);
+        displayWeather(weatherData);
+    } catch (err) {
+        showError(err.message);
     }
 });
-
-// --- FILTER HANDLING ---
-document.querySelector('.filters').addEventListener('click', (e) => {
-    if (!e.target.classList.contains('filter-btn')) return;
-
-    // Toggle active class on buttons
-    filterBtns.forEach(btn => btn.classList.remove('active'));
-    e.target.classList.add('active');
-
-    // Update state and re-render
-    currentFilter = e.target.dataset.filter;
-    render();
-});
-
-// --- INITIAL RENDER ---
-render();

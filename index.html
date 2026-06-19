@@ -4,40 +4,51 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Modern Task Dashboard</title>
+    <title>Real-Time Weather Dashboard</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
-    <div class="app-container">
-        <header class="app-header">
-            <div class="header-title">
-                <h1>Workspace</h1>
-                <p>Manage your daily flow</p>
-            </div>
-            <span id="items-left" class="badge">0 left</span>
+    <div class="dashboard-container">
+        <header>
+            <h1>Weather Radar</h1>
+            <p>Real-time API Analytics</p>
         </header>
 
-        <div class="main-card">
-            <nav class="filters">
-                <button class="filter-btn active" data-filter="all">All Tasks</button>
-                <button class="filter-btn" data-filter="active">Active</button>
-                <button class="filter-btn" data-filter="completed">Completed</button>
-            </nav>
-
-            <form id="todo-form">
-                <div class="input-group">
-                    <input type="text" id="todo-input" placeholder="Create a new task..." required autocomplete="off">
-                    <button type="submit" class="submit-btn">
-                        <span>+</span> Add
-                    </button>
-                </div>
-            </form>
-
-            <div class="list-wrapper">
-                <ul id="todo-list"></ul>
+        <form id="search-form">
+            <div class="search-box">
+                <input type="text" id="city-input" placeholder="Enter city name (e.g., Delhi, London)..." required
+                    autocomplete="off">
+                <button type="submit">Search</button>
             </div>
-        </div>
+        </form>
+
+        <div id="error-container" class="error-msg hidden"></div>
+
+        <main id="weather-card" class="weather-card hidden">
+            <div class="main-info">
+                <h2 id="location">City, Country</h2>
+                <p id="description">Scattered Clouds</p>
+                <div class="temp-container">
+                    <span id="temperature">0</span><span class="unit">°C</span>
+                </div>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-item">
+                    <span class="label">Humidity</span>
+                    <span id="humidity" class="value">0%</span>
+                </div>
+                <div class="metric-item">
+                    <span class="label">Wind Speed</span>
+                    <span id="wind" class="value">0 m/s</span>
+                </div>
+                <div class="metric-item">
+                    <span class="label">Pressure</span>
+                    <span id="pressure" class="value">0 hPa</span>
+                </div>
+            </div>
+        </main>
     </div>
 
     <script src="app.js"></script>
